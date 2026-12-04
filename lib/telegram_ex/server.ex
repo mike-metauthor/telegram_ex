@@ -82,6 +82,8 @@ defmodule TelegramEx.Server do
     end
   end
 
+  # FIXME bot MUST NOT die on prod by bad handler
+  # HACK try/rescue to save bot process
   @spec process_update(map(), state()) :: :ok | {:error, term()}
   defp process_update(update, %{
          bot_module: bot_module,
@@ -89,19 +91,28 @@ defmodule TelegramEx.Server do
          token: token,
          routers: routers
        }) do
-    cond do
-      update["message"] ->
-        update["message"]
-        |> parse_message()
-        |> run_handler(bot_module, bot_name, token, routers, :handle_message)
+    try do
+      cond do
+        update["message"] ->
+          update["message"]
+          |> parse_message()
+          |> run_handler(bot_module, bot_name, token, routers, :handle_message)
 
-      update["callback_query"] ->
-        update["callback_query"]
-        |> parse_callback_query()
-        |> run_handler(bot_module, bot_name, token, routers, :handle_callback)
-
-      true ->
-        :ok
+        update["callback_query"] ->
+          update["callback_query"]
+          |> parse_callback_query()
+          |> run_handler(bot_module, bot_name, token, routers, :handle_callback)
+        true ->
+          :ok
+      end
+    rescue
+      e ->
+        Logger.error("Issued update " <> Exception.format(:error, e, __STACKTRACE__))
+        :error
+    catch
+      kind, reason ->
+        Logger.error("#{kind}: #{inspect(reason)}")
+        :error
     end
   end
 
